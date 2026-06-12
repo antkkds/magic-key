@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🪄 Magic Key — Recipe Extractor</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f1219; color: #e0e6ed; min-height: 100vh; }
+.header { background: #1a1f2e; border-bottom: 1px solid #2a3040; padding: 1rem 1.5rem; display: flex; align-items: center; gap: 0.75rem; }
+.header h1 { font-size: 1.2rem; font-weight: 600; color: #59c2ff; }
+.container { max-width: 900px; margin: 0 auto; padding: 2rem 1.5rem; }
+.card { background: #1a1f2e; border: 1px solid #2a3040; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
+label { display: block; font-size: 0.85rem; color: #9ca3af; margin-bottom: 0.4rem; font-weight: 500; }
+input[type="text"], textarea { width: 100%; padding: 0.6rem; border-radius: 6px; border: 1px solid #2a3040; background: #0f1219; color: #e0e6ed; font-size: 0.85rem; outline: none; }
+input[type="text"]:focus, textarea:focus { border-color: #59c2ff; }
+textarea { font-family: monospace; resize: vertical; }
+button { padding: 0.6rem 1.25rem; border-radius: 6px; border: none; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+.btn-magic { background: #59c2ff; color: #000; }
+.btn-magic:hover { background: #7dd3fc; }
+.btn-magic:disabled { background: #2a3040; color: #6b7280; cursor: not-allowed; }
+.btn-copy { background: #1a5a2e; color: #7fd962; }
+.btn-copy:hover { background: #1f7a3e; }
+.status { font-size: 0.8rem; margin-top: 0.5rem; color: #9ca3af; }
+.error { color: #f26d78; }
+.success { color: #7fd962; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.full { grid-column: 1 / -1; }
+#result { display: none; }
+.ingredient-row { display: flex; gap: 0.5rem; margin-bottom: 0.25rem; }
+.ingredient-row input { flex: 1; }
+.step-row { margin-bottom: 0.25rem; }
+.step-row input { width: 100%; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>🪄 Magic Key</h1>
+  <span style="font-size:0.8rem;color:#6b7280">Recipe Extractor — paste image or upload</span>
+</div>
+<div class="container">
+
+  <!-- Input -->
+  <div class="card">
+    <label>1. Enter image URL or upload a photo</label>
+    <div style="display:flex;gap:0.5rem;margin-bottom:0.75rem">
+      <input type="text" id="imageUrl" placeholder="https://example.com/recipe-photo.jpg" style="flex:1">
+      <button class="btn-magic" id="magicBtn" onclick="processUrl()">🪄 Magic</button>
+    </div>
+    <div style="text-align:center;color:#6b7280;font-size:0.8rem">— or —</div>
+    <div style="margin-top:0.75rem;text-align:center">
+      <input type="file" id="fileInput" accept="image/*" onchange="processFile(this.files[0])" style="display:none">
+      <button class="btn-magic" onclick="document.getElementById('fileInput').click()">📸 Upload a Photo</button>
+    </div>
+    <p class="status" id="status"></p>
+  </div>
+
+  <!-- API Key config -->
+  <div class="card" style="padding:0.75rem 1rem">
+    <div style="display:flex;align-items:center;gap:0.5rem">
+      <span style="font-size:0.8rem;color:#9ca3af;white-space:nowrap">Gemini API Key:</span>
+      <input type="password" id="apiKey" placeholder="Paste your Gemini API key here" style="flex:1;font-size:0.8rem;padding:0.4rem">
+      <a href="https://aistudio.google.com/apikey" target="_blank" style="font-size:0.75rem;color:#59c2ff;white-space:nowrap">Get free key →</a>
+    </div>
+    <p style="font-size:0.7rem;color:#6b7280;margin-top:0.3rem">Key stays in your browser. Never sent to any server except Google Gemini API.</p>
+  </div>
+
+  <!-- Result -->
+  <div id="result">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem">
+      <h2 style="font-size:1.1rem;color:#59c2ff">📋 Extracted Recipe</h2>
+      <button class="btn-copy" onclick="copyAll()">📋 Copy All</button>
+    </div>
+    <div class="card">
+      <div class="grid">
+        <div class="full"><label>Title</label><input type="text" id="r-title"></div>
+        <div class="full"><label>Subtitle</label><input type="text" id="r-subtitle"></div>
+        <div class="full"><label>Description</label><textarea id="r-description" rows="2"></textarea></div>
+        <div><label>Prep Time</label><input type="text" id="r-prepTime"></div>
+        <div><label>Cook Time</label><input type="text" id="r-cookTime"></div>
+        <div><label>Servings</label><input type="text" id="r-servings"></div>
+        <div><label>Difficulty</label><input type="text" id="r-difficulty"></div>
+      </div>
+
+      <div style="margin-top:1rem">
+        <label>Ingredients <span id="ing-count" style="color:#6b7280;font-size:0.75rem"></span></label>
+        <div id="ingredients-list"></div>
+      </div>
+
+      <div style="margin-top:1rem">
+        <label>Instructions <span id="inst-count" style="color:#6b7280;font-size:0.75rem"></span></label>
+        <div id="instructions-list"></div>
+      </div>
+
+      <div style="margin-top:1rem">
+        <label>Equipment</label>
+        <div id="equipment-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = window.location.origin;
+
+function getKey() {
+  return document.getElementById('apiKey').value.trim() || localStorage.getItem('gemini_key') || '';
+}
+
+document.getElementById('apiKey').addEventListener('change', function() {
+  if (this.value.trim()) localStorage.setItem('gemini_key', this.value.trim());
+});
+
+async function processUrl() {
+  const url = document.getElementById('imageUrl').value.trim();
+  if (!url) return;
+  await doMagic({ imageUrl: url });
+}
+
+async function processFile(file) {
+  if (!file) return;
+  document.getElementById('status').textContent = '⏳ Uploading...';
+  document.getElementById('magicBtn').disabled = true;
+  try {
+    const formData = new FormData();
+    formData.append('image', file);
+    const resp = await fetch(API + '/api/magic-upload', {
+      method: 'POST',
+      headers: { 'X-API-Key': getKey() },
+      body: formData
+    });
+    const data = await resp.json();
+    showResult(data);
+  } catch (e) {
+    document.getElementById('status').textContent = '❌ ' + e.message;
+    document.getElementById('status').className = 'status error';
+  }
+  document.getElementById('magicBtn').disabled = false;
+}
+
+async function doMagic(body) {
+  document.getElementById('status').textContent = '⏳ Processing...';
+  document.getElementById('status').className = 'status';
+  document.getElementById('magicBtn').disabled = true;
+  try {
+    const resp = await fetch(API + '/api/magic-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': getKey() },
+      body: JSON.stringify(body)
+    });
+    const data = await resp.json();
+    showResult(data);
+  } catch (e) {
+    document.getElementById('status').textContent = '❌ ' + e.message;
+    document.getElementById('status').className = 'status error';
+  }
+  document.getElementById('magicBtn').disabled = false;
+}
+
+function showResult(data) {
+  const status = document.getElementById('status');
+  if (!data.ok) {
+    status.textContent = '❌ ' + (data.error || 'Failed');
+    status.className = 'status error';
+    return;
+  }
+  if (!data.recipe || !data.recipe.title) {
+    status.textContent = '⚠️ Could not extract a recipe. Raw output below.';
+    status.className = 'status error';
+    document.getElementById('result').style.display = 'block';
+    document.getElementById('r-title').value = data.raw || '(no data)';
+    return;
+  }
+  status.textContent = '✅ Done! Review and copy the recipe below.';
+  status.className = 'status success';
+  document.getElementById('result').style.display = 'block';
+  const r = data.recipe;
+  document.getElementById('r-title').value = r.title || '';
+  document.getElementById('r-subtitle').value = r.subtitle || '';
+  document.getElementById('r-description').value = r.description || '';
+  document.getElementById('r-prepTime').value = r.prepTime || '';
+  document.getElementById('r-cookTime').value = r.cookTime || '';
+  document.getElementById('r-servings').value = r.servings || '';
+  document.getElementById('r-difficulty').value = r.difficulty || '';
+
+  // Ingredients
+  const il = document.getElementById('ingredients-list');
+  il.innerHTML = '';
+  const ingredients = r.ingredients || [{'group':'Main','items':[]}];
+  ingredients.forEach((g, gi) => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div style="font-size:0.75rem;color:#6b7280;margin:0.5rem 0 0.25rem">Group: ' + (g.group || 'Main') + '</div>';
+    (g.items || []).forEach((item, ii) => {
+      div.innerHTML += '<div class="ingredient-row"><input value="' + (item[0]||'') + '" placeholder="Qty"><input value="' + (item[1]||'') + '" placeholder="Ingredient"></div>';
+    });
+    il.appendChild(div);
+  });
+  document.getElementById('ing-count').textContent = '(' + ingredients.reduce((s,g) => s + (g.items||[]).length, 0) + ' items)';
+
+  // Instructions
+  const sl = document.getElementById('instructions-list');
+  sl.innerHTML = '';
+  (r.instructions || []).forEach((step, i) => {
+    sl.innerHTML += '<div class="step-row"><input value="' + step + '" placeholder="Step ' + (i+1) + '"></div>';
+  });
+  document.getElementById('inst-count').textContent = '(' + (r.instructions||[]).length + ' steps)';
+
+  // Equipment
+  const el = document.getElementById('equipment-list');
+  el.innerHTML = '';
+  (r.equipment || []).forEach(eq => {
+    el.innerHTML += '<div class="ingredient-row"><input value="' + eq + '" placeholder="Equipment"></div>';
+  });
+}
+
+function copyAll() {
+  const r = {};
+  ['title','subtitle','description','prepTime','cookTime','servings','difficulty'].forEach(f => {
+    r[f] = document.getElementById('r-' + f).value;
+  });
+  // Ingredients
+  const ingGroups = [];
+  document.getElementById('ingredients-list').childNodes.forEach(groupDiv => {
+    const groupName = groupDiv.querySelector('div')?.textContent?.replace('Group: ','') || 'Main';
+    const items = [];
+    groupDiv.querySelectorAll('.ingredient-row').forEach(row => {
+      const inputs = row.querySelectorAll('input');
+      items.push([inputs[0]?.value || '', inputs[1]?.value || '']);
+    });
+    ingGroups.push({group: groupName, items});
+  });
+  r.ingredients = ingGroups;
+  // Instructions
+  r.instructions = [];
+  document.getElementById('instructions-list').querySelectorAll('input').forEach(inp => {
+    if (inp.value.trim()) r.instructions.push(inp.value.trim());
+  });
+  // Equipment
+  r.equipment = [];
+  document.getElementById('equipment-list').querySelectorAll('input').forEach(inp => {
+    if (inp.value.trim()) r.equipment.push(inp.value.trim());
+  });
+  r.video = '';
+
+  const json = JSON.stringify(r, null, 2);
+  navigator.clipboard.writeText(json).then(() => {
+    document.querySelector('.btn-copy').textContent = '✅ Copied!';
+    setTimeout(() => document.querySelector('.btn-copy').textContent = '📋 Copy All', 2000);
+  });
+}
+</script>
+</body>
+</html>
